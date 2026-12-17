@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import com.xiaohongshu.app.R
 import com.xiaohongshu.app.core.design.Dimens
 import com.xiaohongshu.app.core.design.XhsColor
@@ -43,6 +45,7 @@ import com.xiaohongshu.app.core.ui.XhsTopBar
 import com.xiaohongshu.app.di.LocalAppContainer
 import com.xiaohongshu.app.di.appViewModel
 import com.xiaohongshu.app.navigation.AppNavigator
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val ActionGallery = "gallery"
@@ -62,6 +65,8 @@ fun PublishEntrySheet(
     val container = LocalAppContainer.current
     val session by container.sessionManager.state.collectAsStateWithLifecycle()
     val draft = container.publishDraft
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(visible, session.loggedIn) {
         if (visible && !session.loggedIn) onDismiss()
@@ -69,17 +74,22 @@ fun PublishEntrySheet(
 
     val acquisition = rememberMediaAcquisition(
         onAcquired = { items ->
-
-            draft.reset()
-
-            val result = draft.acceptImages(items)
-            if (result.imageOverflow) container.toastController.show(MsgImageLimit)
-            if (result.accepted > 0) {
-                onDismiss()
-                navigator.toPublishForm()
+            scope.launch {
+                // 系统相机可能在首页恢复前就返回结果，进程重建时还需等登录态恢复。
+                val restored = container.sessionManager.state.first { it.validated }
+                if (!restored.loggedIn) return@launch
+                lifecycle.withResumed {
+                    if (container.sessionManager.currentUserId != restored.user.id) return@withResumed
+                    draft.reset()
+                    val result = draft.acceptImages(items)
+                    if (result.imageOverflow) container.toastController.show(MsgImageLimit)
+                    if (result.accepted > 0) {
+                        onDismiss()
+                        navigator.toPublishForm()
+                    }
+                }
             }
         },
-
         onFailure = { container.toastController.show(it) },
     )
 
