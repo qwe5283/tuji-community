@@ -64,3 +64,7 @@ try {
 REST 前缀为 `/api`，鉴权使用 `Authorization: Bearer <token>`。响应的 `code = 200` 表示成功。分页参数为 `pageNum` 和 `pageSize`。笔记点赞、收藏用 PUT 指定目标状态。聊天记录由 REST 发送、查询和标记已读，重试复用 `clientId`。
 
 WebSocket 地址为 `/ws/chat?token=<token>`，直连 API 端口。帧包含 `type`、`ts`、`data`。连接首帧 `hello`，心跳 `ping` / `pong`，下行 `chat.msg`、`chat.read`、`notify.unread`。重连后客户端请求历史并按消息 ID 合并。不要记录含令牌的连接地址。
+
+## 提交约定
+
+后续提交沿用 Conventional Commits，标题为 `类型(范围): 简短说明`，范围可省略。例如 `fix(android): 修正搜索词中的空格`、`test(chat): 覆盖跨页补拉与消息去重`。
