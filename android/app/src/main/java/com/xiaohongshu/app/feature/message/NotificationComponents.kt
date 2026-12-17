@@ -1,0 +1,275 @@
+package com.xiaohongshu.app.feature.message
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.xiaohongshu.app.R
+import com.xiaohongshu.app.core.design.Dimens
+import com.xiaohongshu.app.core.design.XhsColor
+import com.xiaohongshu.app.core.design.XhsType
+import com.xiaohongshu.app.core.ui.XhsAsyncImage
+import com.xiaohongshu.app.core.ui.XhsAvatar
+import com.xiaohongshu.app.core.ui.XhsDotBadge
+import com.xiaohongshu.app.core.ui.XhsFilterChip
+import com.xiaohongshu.app.core.ui.XhsIconButton
+import com.xiaohongshu.app.core.util.Formatters
+import com.xiaohongshu.app.data.dto.NotificationCategory
+import com.xiaohongshu.app.data.dto.NotificationType
+import com.xiaohongshu.app.domain.model.NotificationItem
+
+/**
+ * 的条目行。
+ *
+ * 结构（实测）：未读红点（行首，已读行**预留同宽占位**以保证头像对齐）→
+ * 头像 48 @16（点击进入用户主页）→ 标题 15sp @76 → 预览/时间行 13sp → 缩略图 48（无封面不渲染）。
+ * 已读整行变淡（opacity:.5）。
+ */
+@Composable
+internal fun NotificationRow(
+    item: NotificationItem,
+    category: NotificationCategory,
+    followed: Boolean,
+    commentLiked: Boolean,
+    onRowClick: () -> Unit,
+    onAvatarClick: () -> Unit,
+    onReplyClick: () -> Unit,
+    onCommentLike: () -> Unit,
+    onFollowBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onRowClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // 未读红点 8dp：占住左侧 16 页边距（红点在行首、与标题行齐平；
+            // 已读行**保留同宽占位**，使「头像 @16 / 标题 @76」与实测一致）
+            Box(
+                modifier = Modifier
+                    .width(Dimens.pagePadding)
+                    .padding(top = Dimens.s16),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!item.read) XhsDotBadge()
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                .padding(end = Dimens.pagePadding, top = Dimens.s12, bottom = Dimens.s12)
+                // 已读整行变淡（opacity:.5）；回复输入走页面级遮罩（同款），不受行变淡影响
+                .alpha(if (item.read) ReadRowAlpha else 1f),
+            ) {
+                Box(modifier = Modifier.clickable(onClick = onAvatarClick)) {
+                    XhsAvatar(url = item.senderAvatar, size = Dimens.avatarConversation)
+                }
+
+                Spacer(modifier = Modifier.width(Dimens.s12))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.senderNickname,
+                        style = XhsType.listTitle,
+                        color = XhsColor.Text1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = item.typeText.ifBlank { NotificationType.fallbackText(item.type) },
+                            style = XhsType.meta,
+                            color = XhsColor.Text2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(Dimens.s4))
+                        // 通知时间用 formatRelative
+                        Text(
+                            text = Formatters.formatRelative(item.createdAt),
+                            style = XhsType.meta,
+                            color = XhsColor.Text2,
+                            maxLines = 1,
+                        )
+                    }
+
+                    // 评论/回复正文
+                    if (category == NotificationCategory.COMMENT && item.content.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(Dimens.s4))
+                        Text(
+                            text = item.content,
+                            style = XhsType.body,
+                            color = XhsColor.Text1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    // 楼中楼（type=4）：正文与操作行之间预览「被回复的评论」
+                    if (item.type == NotificationType.REPLY_COMMENT && item.replyContent.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(Dimens.s4))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // 竖的体育场形引导条：，圆角取宽的一半（percent=50）即完整半圆端点
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 3.dp, height = 16.dp)
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(XhsColor.Text3),
+                            )
+                            Spacer(modifier = Modifier.width(Dimens.s4))
+                            Text(
+                                text = item.replyContent,
+                                style = XhsType.meta,
+                                color = XhsColor.Text2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    if (category == NotificationCategory.COMMENT) {
+                        Spacer(modifier = Modifier.height(Dimens.s8))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.s12),
+                        ) {
+                            // 「回复」→ 弹页面级遮罩输入（同款），发送/取消由遮罩承担
+                            RowActionSlot(onClick = onReplyClick) {
+                                XhsFilterChip(
+                                    text = "回复",
+                                    selected = false,
+                                    onClick = onReplyClick,
+                                )
+                            }
+                            // ♡ 点赞该条评论（乐观更新 + 失败回滚在 InteractionStore 内）
+                            XhsIconButton(
+                                iconRes = if (commentLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                                onClick = onCommentLike,
+                                tint = if (commentLiked) XhsColor.Red else XhsColor.Text2,
+                                iconSize = Dimens.icon20,
+                                contentDescription = "点赞评论",
+                            )
+                        }
+                    }
+                }
+
+                // 缩略图 = postCoverImage；无封面（如关注类通知）**不渲染空缩略图框**
+                if (item.hasThumbnail) {
+                    Spacer(modifier = Modifier.width(Dimens.s12))
+                    XhsAsyncImage(
+                        url = item.postCoverUrl,
+                        modifier = Modifier.size(Dimens.avatarConversation),
+                        clip = RoundedCornerShape(Dimens.radiusCard),
+                        targetWidthDp = Dimens.avatarConversation,
+                        targetHeightDp = Dimens.avatarConversation,
+                    )
+                }
+
+                // 「回关」：关注状态机 + 自动已读
+                if (category == NotificationCategory.FOLLOW) {
+                    Spacer(modifier = Modifier.width(Dimens.s12))
+                    FollowBackPill(
+                        followed = followed,
+                        onToggle = onFollowBack,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                }
+            }
+        }
+
+    }
+}
+
+/**
+ * 「回关」按钮。
+ *
+ * 为什么不在 feature 内直接用 `XhsFollowPill`：公共组件的文案硬编码为「关注 / 已关注」，
+ * 而 明确要求未关注态是「回关」。这里按 `XhsFollowPill` 的同一结构（高度 `buttonFollow`、
+ * pill 圆角、红/灰配色）实现，**仅文案不同**。
+ * 外层再套一层 ≥44 的点击盒，满足「触控热区一律 ≥44」。
+ */
+@Composable
+private fun FollowBackPill(
+    followed: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val container by animateColorAsState(
+        targetValue = if (followed) XhsColor.BtnGray else XhsColor.Red,
+        label = "followBackContainer",
+    )
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+            .clip(RoundedCornerShape(Dimens.radiusPill))
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .height(Dimens.buttonFollow)
+                .clip(RoundedCornerShape(Dimens.radiusPill))
+                .background(container)
+                .padding(horizontal = Dimens.s12),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (followed) "已关注" else "回关",
+                style = XhsType.buttonLabelSmall,
+                color = if (followed) XhsColor.BtnGrayText else Color.White,
+            )
+        }
+    }
+}
+
+/** 行内小胶囊（28 高）外面套 ≥44 的点击盒，并**消费**点击，避免误触整行跳转。 */
+@Composable
+private fun RowActionSlot(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/** 已读条目整行变淡的比例（`opacity:.5`）。 */
+private const val ReadRowAlpha = 0.5f

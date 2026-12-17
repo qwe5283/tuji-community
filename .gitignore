@@ -1,0 +1,21 @@
+# Local configuration and build output
+.env
+.env.*
+!.env.example
+*.log
+.idea/
+.vscode/
+.DS_Store
+**/target/
+**/build/
+**/dist/
+**/node_modules/
+**/.gradle/
+**/.kotlin/
+**/local.properties
+*.jks
+*.keystore
+*.iml
+*.apk
+*.aab
+__pycache__/

@@ -1,0 +1,65 @@
+name: tuji-community
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: community
+      MYSQL_USER: community
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请先初始化 .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请先初始化 .env}
+      TZ: Asia/Shanghai
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db:/var/lib/mysql
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -ucommunity -p\"$$MYSQL_PASSWORD\" community -e 'SELECT id FROM chat_message LIMIT 1'"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  minio:
+    image: minio/minio:latest
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?请先初始化 .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?请先初始化 .env}
+    volumes:
+      - media:/data
+
+  backend:
+    build: ./backend
+    environment:
+      MYSQL_URL: jdbc:mysql://mysql:3306/community?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      MYSQL_USERNAME: community
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      JWT_SECRET: ${JWT_SECRET:?请先初始化 .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请先初始化 .env}
+      TZ: Asia/Shanghai
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:8080/api/post/list?pageSize=1' | grep -q '\"code\":200'"]
+      interval: 6s
+      timeout: 5s
+      retries: 20
+
+  admin:
+    build: ./admin
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-8081}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  db:
+  media:
